@@ -5,7 +5,7 @@ from ohdear import OhDear
 ohdear = OhDear("abcdefghijklmnopqrstuvwxyz123457890")
 
 
-def test_enables_check():
+def test_certificate_health():
     with requests_mock.Mocker() as m:
         m.get(
             url="https://ohdear.app/api/certificate-health/123",
@@ -69,7 +69,7 @@ def test_enables_check():
                 ],
             },
         )
-        certificate = ohdear.certificates.show(123)
+        certificate = ohdear.certificate_health.show(123)
 
         assert type(certificate) == dict
         assert type(certificate.get("certificate_details")) is dict

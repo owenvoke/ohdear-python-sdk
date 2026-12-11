@@ -5,7 +5,7 @@ from ohdear import OhDear
 ohdear = OhDear("abcdefghijklmnopqrstuvwxyz123457890")
 
 
-def test_broken_links():
+def test_broken_links_all():
     with requests_mock.Mocker() as m:
         m.get(
             url="https://ohdear.app/api/broken-links/123",
@@ -19,11 +19,10 @@ def test_broken_links():
                 ]
             },
         )
-        cron_checks = ohdear.broken_links.show(123)
+        broken_links = ohdear.broken_links.all(123)
 
-        assert type(cron_checks) == dict
-        assert type(cron_checks.get("data")) == list
-        assert type(cron_checks.get("data")[0]) == dict
-        assert type(cron_checks.get("data")[0].get("crawled_url")) == str
-        assert type(cron_checks.get("data")[0].get("status_code")) == int
-        assert type(cron_checks.get("data")[0].get("found_on_url")) == str
+        assert type(broken_links) is list
+        assert type(broken_links[0]) == dict
+        assert type(broken_links[0].get("crawled_url")) == str
+        assert type(broken_links[0].get("status_code")) == int
+        assert type(broken_links[0].get("found_on_url")) == str

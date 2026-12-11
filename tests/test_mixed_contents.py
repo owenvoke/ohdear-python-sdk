@@ -5,7 +5,7 @@ from ohdear import OhDear
 ohdear = OhDear("abcdefghijklmnopqrstuvwxyz123457890")
 
 
-def test_enables_check():
+def test_mixed_content_all():
     with requests_mock.Mocker() as m:
         m.get(
             url="https://ohdear.app/api/mixed-content/123",
@@ -19,16 +19,12 @@ def test_enables_check():
                 ]
             },
         )
-        mixed_contents = ohdear.mixed_contents.show(123)
+        mixed_content = ohdear.mixed_content.all(123)
 
-        assert type(mixed_contents) == dict
-        assert type(mixed_contents.get("data")) is list
-        assert type(mixed_contents.get("data")[0]) is dict
-        assert mixed_contents.get("data")[0].get("element_name") == "img"
+        assert type(mixed_content) is list
+        assert type(mixed_content[0]) is dict
+        assert mixed_content[0].get("element_name") == "img"
         assert (
-            mixed_contents.get("data")[0].get("mixed_content_url")
-            == "http://example.com/image.jpg"
+            mixed_content[0].get("mixed_content_url") == "http://example.com/image.jpg"
         )
-        assert (
-            mixed_contents.get("data")[0].get("found_on_url") == "https://example.com"
-        )
+        assert mixed_content[0].get("found_on_url") == "https://example.com"

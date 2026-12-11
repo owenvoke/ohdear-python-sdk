@@ -5,7 +5,7 @@ from ohdear import OhDear
 ohdear = OhDear("abcdefghijklmnopqrstuvwxyz123457890")
 
 
-def test_broken_links():
+def test_domain():
     with requests_mock.Mocker() as m:
         m.get(
             url="https://ohdear.app/api/monitors/123/domain",
@@ -161,7 +161,7 @@ def test_broken_links():
             },
         )
 
-        domain = ohdear.domain_monitoring.domain(123)
+        domain = ohdear.domains.show(123)
 
         assert type(domain) == dict
         assert domain.get("expires_at") == "2028-09-14 04:00:00"

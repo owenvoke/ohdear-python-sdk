@@ -11,10 +11,9 @@ def test_enables_check():
             url="https://ohdear.app/api/checks/123/enable",
             json={"id": 405, "type": "uptime", "enabled": True},
         )
-        status = ohdear.checks.enable(123)
+        check = ohdear.checks.enable(123)
 
-        assert type(status) == bool
-        assert status is True
+        assert check["enabled"] is True
 
 
 def test_disables_check():
@@ -23,10 +22,9 @@ def test_disables_check():
             url="https://ohdear.app/api/checks/123/disable",
             json={"id": 405, "type": "uptime", "enabled": False},
         )
-        status = ohdear.checks.disable(123)
+        check = ohdear.checks.disable(123)
 
-        assert type(status) == bool
-        assert status is False
+        assert check["enabled"] is False
 
 
 CHECK = {

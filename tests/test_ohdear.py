@@ -1,7 +1,12 @@
 import pytest
 import requests_mock
 
-from ohdear import OhDear, OhDearException, RateLimitException
+from ohdear import (
+    OhDear,
+    OhDearException,
+    RateLimitException,
+    ValidationException,
+)
 
 ohdear = OhDear("abcdefghijklmnopqrstuvwxyz123457890")
 
@@ -95,3 +100,19 @@ def test_error_without_a_json_body():
         )
         with pytest.raises(OhDearException, match="Bad Gateway"):
             ohdear.me()
+
+
+def test_validation_error():
+    with requests_mock.Mocker() as m:
+        m.post(
+            url="https://ohdear.app/api/checks/1/snooze",
+            status_code=422,
+            json={
+                "message": "The minutes field is required.",
+                "errors": {"minutes": ["The minutes field is required."]},
+            },
+        )
+        with pytest.raises(ValidationException, match="minutes field") as err:
+            ohdear.post("/checks/1/snooze")
+
+        assert err.value.errors == {"minutes": ["The minutes field is required."]}

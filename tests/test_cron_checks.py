@@ -29,9 +29,31 @@ def test_cron_checks():
                 ]
             },
         )
-        cron_checks = ohdear.cron_checks.show(123)
+        cron_checks = ohdear.cron_checks.all(123)
 
-        assert type(cron_checks) == dict
-        assert type(cron_checks.get("data")) == list
-        assert type(cron_checks.get("data")[0]) == dict
-        assert type(cron_checks.get("data")[0].get("id")) == int
+        assert type(cron_checks) is list
+        assert type(cron_checks[0]) == dict
+        assert type(cron_checks[0].get("id")) == int
+
+
+def test_snoozes_cron_check():
+    with requests_mock.Mocker() as m:
+        m.post(
+            url="https://ohdear.app/api/cron-checks/123/snooze",
+            json={"id": 123, "active_snooze": {"id": 1}},
+        )
+        cron_check = ohdear.cron_checks.snooze(123, 15)
+
+        assert m.last_request.json() == {"minutes": 15}
+        assert cron_check["active_snooze"] == {"id": 1}
+
+
+def test_unsnoozes_cron_check():
+    with requests_mock.Mocker() as m:
+        m.post(
+            url="https://ohdear.app/api/cron-checks/123/unsnooze",
+            json={"id": 123, "active_snooze": None},
+        )
+        cron_check = ohdear.cron_checks.unsnooze(123)
+
+        assert cron_check["active_snooze"] is None

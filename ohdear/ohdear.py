@@ -4,18 +4,16 @@ from typing import Any, Literal, cast
 import requests
 
 from ohdear.types import (
-    BrokenLinksCollection,
+    BrokenLink,
     CertificateHealth,
     Check,
     CheckSummary,
-    CronChecksCollection,
+    CronCheck,
     Domain,
     DowntimePeriod,
     MaintenancePeriod,
-    MixedContentsCollection,
+    MixedContent,
     Monitor,
-    Site,
-    SitesCollection,
     UptimeRecord,
     UserInfo,
 )
@@ -37,6 +35,15 @@ class NotFoundException(OhDearException):
     """Not Found"""
 
 
+class ValidationException(OhDearException):
+    """Unprocessable Content: the request's data was invalid"""
+
+    def __init__(self, message: str, errors: dict[str, list[str]] | None = None):
+        super().__init__(message)
+        # Each invalid field's messages, such as {"minutes": ["..."]}
+        self.errors: dict[str, list[str]] = errors or {}
+
+
 class RateLimitException(OhDearException):
     """Too Many Requests"""
 
@@ -56,6 +63,17 @@ def _format_date(value: datetime) -> str:
     return value.strftime("%Y%m%d%H%M%S")
 
 
+def _date_filters(
+    started_at: datetime | None, ended_at: datetime | None
+) -> dict[str, str]:
+    params = {}
+    if started_at is not None:
+        params["filter[started_at]"] = _format_date(started_at)
+    if ended_at is not None:
+        params["filter[ended_at]"] = _format_date(ended_at)
+    return params
+
+
 class OhDear:
     def __init__(
         self, api_token: str, base_uri: str = API_BASE_URI, timeout: float = TIMEOUT
@@ -63,16 +81,18 @@ class OhDear:
         self.api_token: str = api_token
         self.base_uri: str = base_uri
         self.timeout: float = timeout
-        self.headers: dict = {"Authorization": f"Bearer {self.api_token}"}
+        self.headers: dict = {
+            "Authorization": f"Bearer {self.api_token}",
+            "Accept": "application/json",
+        }
 
         self.broken_links: BrokenLinks = BrokenLinks(self)
-        self.certificates: Certificates = Certificates(self)
+        self.certificate_health: CertificateHealthChecks = CertificateHealthChecks(self)
         self.checks: Checks = Checks(self)
         self.cron_checks: CronChecks = CronChecks(self)
-        self.domain_monitoring: DomainMonitoring = DomainMonitoring(self)
-        self.mixed_contents: MixedContents = MixedContents(self)
+        self.domains: Domains = Domains(self)
+        self.mixed_content: MixedContents = MixedContents(self)
         self.monitors: Monitors = Monitors(self)
-        self.sites: Sites = Sites(self)
 
     def authenticated(self) -> bool:
         try:
@@ -83,16 +103,16 @@ class OhDear:
     def me(self) -> UserInfo:
         return cast(UserInfo, self.get("/me"))
 
-    def get(self, url: str, params: dict | None = None):
+    def get(self, url: str, params: dict | None = None) -> Any:
         return self.__request("GET", url, params)
 
-    def post(self, url: str, data: dict | None = None):
+    def post(self, url: str, data: dict | None = None) -> Any:
         return self.__request("POST", url, data)
 
-    def put(self, url: str, data: dict | None = None):
+    def put(self, url: str, data: dict | None = None) -> Any:
         return self.__request("PUT", url, data)
 
-    def delete(self, url: str):
+    def delete(self, url: str) -> Any:
         return self.__request("DELETE", url)
 
     def get_all(self, url: str, params: dict | None = None) -> list:
@@ -109,7 +129,7 @@ class OhDear:
                 return items
             page += 1
 
-    def __request(self, method: str, url: str, data: dict | None = None):
+    def __request(self, method: str, url: str, data: dict | None = None) -> Any:
         if method not in ("GET", "POST", "PUT", "DELETE"):
             raise RuntimeError("Invalid request method provided")
 
@@ -123,18 +143,7 @@ class OhDear:
         )
 
         if response.status_code >= 400:
-            message = self.__error_message(response)
-            if response.status_code == 401:
-                raise UnauthorizedException(message)
-            if response.status_code == 404:
-                raise NotFoundException(message)
-            if response.status_code == 429:
-                retry_after = response.headers.get("Retry-After")
-                raise RateLimitException(
-                    message,
-                    int(retry_after) if retry_after and retry_after.isdigit() else None,
-                )
-            raise OhDearException(message)
+            raise self.__error(response)
 
         # Some endpoints, such as stop-maintenance, reply with no content.
         if response.status_code == 204 or not response.content:
@@ -142,84 +151,33 @@ class OhDear:
         return response.json()
 
     @staticmethod
-    def __error_message(response: requests.Response) -> str:
+    def __error(response: requests.Response) -> OhDearException:
         try:
             body = response.json()
         except ValueError:
             body = None
-        if isinstance(body, dict):
-            message = body.get("message") or body.get("error")
-            if message:
-                return str(message)
-        return response.reason or "Unknown error"
-
-
-class BrokenLinks:
-    def __init__(self, client: OhDear):
-        self.client = client
-
-    def show(self, site_id: int) -> BrokenLinksCollection:
-        return cast(BrokenLinksCollection, self.client.get(f"/broken-links/{site_id}"))
-
-
-class Certificates:
-    def __init__(self, client: OhDear):
-        self.client = client
-
-    def show(self, site_id: int) -> CertificateHealth:
-        return cast(
-            CertificateHealth, self.client.get(f"/certificate-health/{site_id}")
+        if not isinstance(body, dict):
+            body = {}
+        message = str(
+            body.get("message")
+            or body.get("error")
+            or response.reason
+            or "Unknown error"
         )
 
-
-class Checks:
-    def __init__(self, client: OhDear):
-        self.client = client
-
-    def enable(self, check_id: int) -> bool:
-        return self.client.post(f"/checks/{check_id}/enable").get("enabled")
-
-    def disable(self, check_id: int) -> bool:
-        return self.client.post(f"/checks/{check_id}/disable").get("enabled")
-
-    def request_run(self, check_id: int) -> Check:
-        return cast(Check, self.client.post(f"/checks/{check_id}/request-run"))
-
-    def snooze(self, check_id: int, minutes: int) -> Check:
-        return cast(
-            Check, self.client.post(f"/checks/{check_id}/snooze", {"minutes": minutes})
-        )
-
-    def unsnooze(self, check_id: int) -> Check:
-        return cast(Check, self.client.post(f"/checks/{check_id}/unsnooze"))
-
-
-class CronChecks:
-    def __init__(self, client: OhDear):
-        self.client = client
-
-    def show(self, site_id: int) -> CronChecksCollection:
-        return cast(
-            CronChecksCollection, self.client.get(f"/monitors/{site_id}/cron-checks")
-        )
-
-
-class DomainMonitoring:
-    def __init__(self, client: OhDear):
-        self.client = client
-
-    def domain(self, site_id: int) -> Domain:
-        return cast(Domain, self.client.get(f"/monitors/{site_id}/domain"))
-
-
-class MixedContents:
-    def __init__(self, client: OhDear):
-        self.client = client
-
-    def show(self, site_id: int) -> MixedContentsCollection:
-        return cast(
-            MixedContentsCollection, self.client.get(f"/mixed-content/{site_id}")
-        )
+        if response.status_code == 401:
+            return UnauthorizedException(message)
+        if response.status_code == 404:
+            return NotFoundException(message)
+        if response.status_code == 422:
+            return ValidationException(message, body.get("errors"))
+        if response.status_code == 429:
+            retry_after = response.headers.get("Retry-After")
+            return RateLimitException(
+                message,
+                int(retry_after) if retry_after and retry_after.isdigit() else None,
+            )
+        return OhDearException(message)
 
 
 class Monitors:
@@ -264,14 +222,12 @@ class Monitors:
         started_at: datetime | None = None,
         ended_at: datetime | None = None,
     ) -> list[MaintenancePeriod]:
-        params = {}
-        if started_at is not None:
-            params["filter[started_at]"] = _format_date(started_at)
-        if ended_at is not None:
-            params["filter[ended_at]"] = _format_date(ended_at)
         return cast(
             list[MaintenancePeriod],
-            self.client.get_all(f"/monitors/{monitor_id}/maintenance-periods", params),
+            self.client.get_all(
+                f"/monitors/{monitor_id}/maintenance-periods",
+                _date_filters(started_at, ended_at),
+            ),
         )
 
     def uptime(
@@ -285,11 +241,7 @@ class Monitors:
             list[UptimeRecord],
             self.client.get(
                 f"/monitors/{monitor_id}/uptime",
-                {
-                    "filter[started_at]": _format_date(started_at),
-                    "filter[ended_at]": _format_date(ended_at),
-                    "split": split,
-                },
+                {**_date_filters(started_at, ended_at), "split": split},
             ),
         )
 
@@ -297,21 +249,88 @@ class Monitors:
         self, monitor_id: int, started_at: datetime, ended_at: datetime
     ) -> list[DowntimePeriod]:
         response = self.client.get(
-            f"/monitors/{monitor_id}/downtime",
-            {
-                "filter[started_at]": _format_date(started_at),
-                "filter[ended_at]": _format_date(ended_at),
-            },
+            f"/monitors/{monitor_id}/downtime", _date_filters(started_at, ended_at)
         )
         return cast(list[DowntimePeriod], response["data"])
 
 
-class Sites:
+class Checks:
     def __init__(self, client: OhDear):
         self.client = client
 
-    def all(self) -> SitesCollection:
-        return cast(SitesCollection, self.client.get("/sites"))
+    def enable(self, check_id: int) -> Check:
+        return cast(Check, self.client.post(f"/checks/{check_id}/enable"))
 
-    def show(self, site_id: int) -> Site:
-        return cast(Site, self.client.get(f"/sites/{site_id}"))
+    def disable(self, check_id: int) -> Check:
+        return cast(Check, self.client.post(f"/checks/{check_id}/disable"))
+
+    def request_run(self, check_id: int) -> Check:
+        return cast(Check, self.client.post(f"/checks/{check_id}/request-run"))
+
+    def snooze(self, check_id: int, minutes: int) -> Check:
+        return cast(
+            Check, self.client.post(f"/checks/{check_id}/snooze", {"minutes": minutes})
+        )
+
+    def unsnooze(self, check_id: int) -> Check:
+        return cast(Check, self.client.post(f"/checks/{check_id}/unsnooze"))
+
+
+class CronChecks:
+    def __init__(self, client: OhDear):
+        self.client = client
+
+    def all(self, monitor_id: int) -> list[CronCheck]:
+        return cast(
+            list[CronCheck], self.client.get_all(f"/monitors/{monitor_id}/cron-checks")
+        )
+
+    def snooze(self, cron_check_id: int, minutes: int) -> CronCheck:
+        return cast(
+            CronCheck,
+            self.client.post(
+                f"/cron-checks/{cron_check_id}/snooze", {"minutes": minutes}
+            ),
+        )
+
+    def unsnooze(self, cron_check_id: int) -> CronCheck:
+        return cast(
+            CronCheck, self.client.post(f"/cron-checks/{cron_check_id}/unsnooze")
+        )
+
+
+class BrokenLinks:
+    def __init__(self, client: OhDear):
+        self.client = client
+
+    def all(self, monitor_id: int) -> list[BrokenLink]:
+        return cast(
+            list[BrokenLink], self.client.get_all(f"/broken-links/{monitor_id}")
+        )
+
+
+class MixedContents:
+    def __init__(self, client: OhDear):
+        self.client = client
+
+    def all(self, monitor_id: int) -> list[MixedContent]:
+        response = self.client.get(f"/mixed-content/{monitor_id}")
+        return cast(list[MixedContent], response["data"])
+
+
+class CertificateHealthChecks:
+    def __init__(self, client: OhDear):
+        self.client = client
+
+    def show(self, monitor_id: int) -> CertificateHealth:
+        return cast(
+            CertificateHealth, self.client.get(f"/certificate-health/{monitor_id}")
+        )
+
+
+class Domains:
+    def __init__(self, client: OhDear):
+        self.client = client
+
+    def show(self, monitor_id: int) -> Domain:
+        return cast(Domain, self.client.get(f"/monitors/{monitor_id}/domain"))
