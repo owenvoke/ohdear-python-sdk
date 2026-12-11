@@ -8,7 +8,7 @@ ohdear = OhDear("abcdefghijklmnopqrstuvwxyz123457890")
 def test_broken_links():
     with requests_mock.Mocker() as m:
         m.get(
-            url="https://ohdear.app/api/sites/123/domain",
+            url="https://ohdear.app/api/monitors/123/domain",
             json={
                 "expires_at": "2028-09-14 04:00:00",
                 "registered_at": "1997-09-15 04:00:00",

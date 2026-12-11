@@ -22,22 +22,36 @@ from ohdear import OhDear
 
 ohdear = OhDear(api_token="your-token")
 
-sites = ohdear.sites.all()
+monitors = ohdear.monitors.all()
 ```
 
-| Available Methods                      | Description                                                                                         |
-|:---------------------------------------|:----------------------------------------------------------------------------------------------------|
-| `ohdear.me()`                          | Retrieve a `UserInfo` dict with details about the currently authenticated user.                     |
-| `ohdear.authenticated()`               | Retrieve a `boolean` response indicating whether the current user is authenticated.                 |
-| `ohdear.broken_links.show(123)`        | Retrieve a `BrokenLinksCollection` dict with details about broken links for a specific site.        |
-| `ohdear.certificates.enable(123)`      | Retrieve a `CertificateHealth` dict containing details about the certificate and it's health.       |
-| `ohdear.checks.enable(123)`            | Retrieve a `boolean` indicating whether a check was enabled successfully.                           |
-| `ohdear.checks.disable(123)`           | Retrieve a `boolean` indicating whether a check was disabled successfully.                          |
-| `ohdear.cron_checks.show(123)`         | Retrieve a `CronChecksCollection` dict with details about the cron checks for a specific site.      |
-| `ohdear.domain_monitoring.domain(123)` | Retrieve a `Domain` dict with details about the domain for a specific site.                         |
-| `ohdear.mixed_contents.show(123)`      | Retrieve a `MixedContentsCollection` dict with details about the mixed content for a specific site. |
-| `ohdear.sites.all()`                   | Retrieve a `SitesCollection` dict with details about all sites.                                     |
-| `ohdear.sites.show(123)`               | Retrieve a `Site` dict with details about a specific site.                                          |
+| Available Methods                              | Description                                                                                                     |
+|:-----------------------------------------------|:----------------------------------------------------------------------------------------------------------------|
+| `ohdear.me()`                                  | Retrieve a `UserInfo` dict with details about the currently authenticated user.                                 |
+| `ohdear.authenticated()`                       | Retrieve a `boolean` response indicating whether the current user is authenticated.                             |
+| `ohdear.monitors.all()`                        | Retrieve a list of `Monitor` dicts for every monitor, across all pages. Pass `team_id` to filter by team.       |
+| `ohdear.monitors.show(123)`                    | Retrieve a `Monitor` dict with details about a specific monitor and its checks.                                 |
+| `ohdear.monitors.check_summary(123, "uptime")` | Retrieve a `CheckSummary` dict with the result and summary of one check type.                                   |
+| `ohdear.monitors.start_maintenance(123)`       | Start maintenance and retrieve the `MaintenancePeriod` dict. Takes `stop_maintenance_after_seconds` and `name`. |
+| `ohdear.monitors.stop_maintenance(123)`        | Stop the current maintenance period.                                                                            |
+| `ohdear.monitors.maintenance_periods(123)`     | Retrieve a list of `MaintenancePeriod` dicts. Takes `started_at` and `ended_at` datetimes.                      |
+| `ohdear.monitors.uptime(123, start, end)`      | Retrieve a list of `UptimeRecord` dicts between two datetimes. Takes `split` (`hour`, `day` or `month`).        |
+| `ohdear.monitors.downtime(123, start, end)`    | Retrieve a list of `DowntimePeriod` dicts between two datetimes.                                                |
+| `ohdear.checks.enable(123)`                    | Retrieve a `boolean` indicating whether a check was enabled successfully.                                       |
+| `ohdear.checks.disable(123)`                   | Retrieve a `boolean` indicating whether a check was disabled successfully.                                      |
+| `ohdear.checks.request_run(123)`               | Request a new run of a check and retrieve the `Check` dict.                                                     |
+| `ohdear.checks.snooze(123, 10)`                | Snooze a check's notifications for a number of minutes and retrieve the `Check` dict.                           |
+| `ohdear.checks.unsnooze(123)`                  | Unsnooze a check and retrieve the `Check` dict.                                                                 |
+| `ohdear.broken_links.show(123)`                | Retrieve a `BrokenLinksCollection` dict with details about broken links for a specific monitor.                 |
+| `ohdear.certificates.show(123)`                | Retrieve a `CertificateHealth` dict containing details about the certificate and its health.                    |
+| `ohdear.cron_checks.show(123)`                 | Retrieve a `CronChecksCollection` dict with details about the cron checks for a specific monitor.               |
+| `ohdear.domain_monitoring.domain(123)`         | Retrieve a `Domain` dict with details about the domain for a specific monitor.                                  |
+| `ohdear.mixed_contents.show(123)`              | Retrieve a `MixedContentsCollection` dict with details about the mixed content for a specific monitor.          |
+| `ohdear.sites.all()`                           | Retrieve a `SitesCollection` dict with details about all sites. Prefer `monitors.all()`.                        |
+| `ohdear.sites.show(123)`                       | Retrieve a `Site` dict with details about a specific site. Prefer `monitors.show()`.                            |
+
+Errors raise `UnauthorizedException` (401), `NotFoundException` (404), `RateLimitException` (429, with
+`retry_after` in seconds when the API sends it) or `OhDearException` for anything else.
 
 ## Change log
 

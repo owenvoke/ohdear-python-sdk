@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import TypedDict
+from typing import Any, NotRequired, TypedDict
 
 
 class Team(TypedDict):
@@ -15,6 +15,16 @@ class UserInfo(TypedDict):
     teams: list[Team]
 
 
+class Snooze(TypedDict):
+    id: int
+    starts_at: str
+    ends_at: str
+    snoozed_by: str | None
+    unsnoozed_by: str | None
+    source: str
+    created_at: str
+
+
 class Check(TypedDict):
     id: int
     type: str
@@ -23,6 +33,10 @@ class Check(TypedDict):
     latest_run_ended_at: datetime
     latest_run_result: str
     summary: str
+    settings: NotRequired[dict[str, Any] | None]
+    active_snooze: NotRequired[Snooze | None]
+    # Only on performance checks: the average over the past 15 minutes.
+    average_response_time_in_ms: NotRequired[int | None]
 
 
 class Site(TypedDict):
@@ -44,6 +58,64 @@ class Site(TypedDict):
 
 class SitesCollection(TypedDict):
     data: list[Site]
+
+
+class Monitor(TypedDict):
+    id: int
+    team_id: int
+    type: str
+    url: str
+    uses_https: bool | None
+    sort_url: str
+    label: str
+    group_name: str | None
+    tags: list[str]
+    description: str | None
+    notes: str | None
+    latest_run_date: str | None
+    summarized_check_result: str | None
+    checks: list[Check]
+    marked_for_deletion_at: str | None
+    created_at: str | None
+    updated_at: str | None
+
+
+class MonitorsCollection(TypedDict):
+    data: list[Monitor]
+
+
+class CheckSummary(TypedDict):
+    result: str | None
+    summary: str
+
+
+class MaintenancePeriod(TypedDict):
+    id: int
+    monitor_id: int
+    name: str | None
+    starts_at: str
+    ends_at: str | None
+
+
+class MaintenancePeriodsCollection(TypedDict):
+    data: list[MaintenancePeriod]
+
+
+class UptimeRecord(TypedDict):
+    datetime: str
+    uptime_percentage: float
+
+
+class DowntimePeriod(TypedDict):
+    id: int
+    started_at: str
+    ended_at: str | None
+    notes_html: str | None
+    notes_markdown: str | None
+
+
+class DowntimePeriodsCollection(TypedDict):
+    data: list[DowntimePeriod]
 
 
 class CronCheck(TypedDict):

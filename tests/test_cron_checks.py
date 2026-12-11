@@ -8,7 +8,7 @@ ohdear = OhDear("abcdefghijklmnopqrstuvwxyz123457890")
 def test_cron_checks():
     with requests_mock.Mocker() as m:
         m.get(
-            url="https://ohdear.app/api/sites/123/cron-checks",
+            url="https://ohdear.app/api/monitors/123/cron-checks",
             json={
                 "data": [
                     {

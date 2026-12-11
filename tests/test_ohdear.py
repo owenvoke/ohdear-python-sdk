@@ -1,6 +1,7 @@
+import pytest
 import requests_mock
 
-from ohdear import OhDear
+from ohdear import OhDear, OhDearException, RateLimitException
 
 ohdear = OhDear("abcdefghijklmnopqrstuvwxyz123457890")
 
@@ -68,3 +69,29 @@ def test_requests_time_out():
 
         OhDear("token", timeout=2.5).me()
         assert m.last_request.timeout == 2.5
+
+
+def test_rate_limited():
+    with requests_mock.Mocker() as m:
+        m.get(
+            url="https://ohdear.app/api/me",
+            status_code=429,
+            headers={"Retry-After": "30"},
+            json={"message": "Too Many Attempts."},
+        )
+        with pytest.raises(RateLimitException, match="Too Many Attempts") as err:
+            ohdear.me()
+
+        assert err.value.retry_after == 30
+
+
+def test_error_without_a_json_body():
+    with requests_mock.Mocker() as m:
+        m.get(
+            url="https://ohdear.app/api/me",
+            status_code=502,
+            reason="Bad Gateway",
+            text="<html>Bad Gateway</html>",
+        )
+        with pytest.raises(OhDearException, match="Bad Gateway"):
+            ohdear.me()
