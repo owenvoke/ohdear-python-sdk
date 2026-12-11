@@ -58,15 +58,7 @@ Errors raise `UnauthorizedException` (401), `NotFoundException` (404), `Validati
 fields in `errors`), `RateLimitException` (429, with `retry_after` in seconds when the API sends it), or
 `OhDearException` for anything else. All of them extend `OhDearException`.
 
-### Upgrading to 2.0
-
-- `sites` is replaced by `monitors`: `sites.all()` becomes `monitors.all()`, and `sites.show()` becomes `monitors.show()`
-- Lists are returned directly instead of in a `{"data": [...]}` dict
-- `broken_links.show()` becomes `broken_links.all()`, `mixed_contents.show()` becomes `mixed_content.all()`, and
-  `cron_checks.show()` becomes `cron_checks.all()`
-- `certificates.show()` becomes `certificate_health.show()`, and `domain_monitoring.domain()` becomes `domains.show()`
-- `checks.enable()` and `checks.disable()` return the `Check` dict instead of a `bool`
-- Dates in the types are typed as `str`, which is what the API returns, instead of `datetime`
+When upgrading between major versions, see [UPGRADE.md](UPGRADE.md).
 
 ## Change log
 
