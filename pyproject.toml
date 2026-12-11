@@ -42,8 +42,8 @@ packages = ["ohdear"]
 [tool.hatch.envs.default]
 dependencies = [
     "mypy",
-    "pytest==7.1",
-    "requests-mock==1.10",
+    "pytest==9.2.0",
+    "requests-mock==1.12.1",
     "ruff==0.17.1",
     "types-requests",
 ]
