@@ -25,7 +25,7 @@ TIMEOUT = 10
 API_BASE_URI = "https://ohdear.app/api"
 
 
-class OhDearException(RuntimeError):
+class OhDearException(Exception):
     """Unknown error"""
 
 

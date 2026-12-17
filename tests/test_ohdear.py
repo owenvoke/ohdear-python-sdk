@@ -155,3 +155,8 @@ async def test_validation_error(api: MockApi, ohdear: OhDear):
 def test_options_are_keyword_only():
     with pytest.raises(TypeError):
         OhDear("token", "https://example.com/api")  # type: ignore[misc]
+
+
+def test_errors_are_not_runtime_errors():
+    assert issubclass(OhDearException, Exception)
+    assert not issubclass(OhDearException, RuntimeError)
