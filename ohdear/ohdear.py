@@ -36,20 +36,38 @@ USER_AGENT = f"ohdear-python-sdk/{__version__}"
 class OhDearException(Exception):
     """Unknown error"""
 
+    def __init__(self, message: str, *, status: int | None = None) -> None:
+        super().__init__(message)
+        # The response's HTTP status, or `None` when there was no response,
+        # such as on a network error or a timeout
+        self.status: int | None = status
+
 
 class UnauthorizedException(OhDearException):
     """Unauthorized"""
+
+    def __init__(self, message: str, *, status: int | None = 401) -> None:
+        super().__init__(message, status=status)
 
 
 class NotFoundException(OhDearException):
     """Not Found"""
 
+    def __init__(self, message: str, *, status: int | None = 404) -> None:
+        super().__init__(message, status=status)
+
 
 class ValidationException(OhDearException):
     """Unprocessable Content: the request's data was invalid"""
 
-    def __init__(self, message: str, errors: dict[str, list[str]] | None = None):
-        super().__init__(message)
+    def __init__(
+        self,
+        message: str,
+        errors: dict[str, list[str]] | None = None,
+        *,
+        status: int | None = 422,
+    ) -> None:
+        super().__init__(message, status=status)
         # Each invalid field's messages, such as {"minutes": ["..."]}
         self.errors: dict[str, list[str]] = errors or {}
 
@@ -57,8 +75,14 @@ class ValidationException(OhDearException):
 class RateLimitException(OhDearException):
     """Too Many Requests"""
 
-    def __init__(self, message: str, retry_after: int | None = None) -> None:
-        super().__init__(message)
+    def __init__(
+        self,
+        message: str,
+        retry_after: int | None = None,
+        *,
+        status: int | None = 429,
+    ) -> None:
+        super().__init__(message, status=status)
         # Seconds to wait before retrying, from the `Retry-After` header
         self.retry_after = retry_after
 
@@ -208,7 +232,8 @@ class OhDear:
         except ValueError as error:
             # A non-JSON body, such as an HTML page from a proxy
             raise OhDearException(
-                f"Invalid JSON response (HTTP {response.status})"
+                f"Invalid JSON response (HTTP {response.status})",
+                status=response.status,
             ) from error
 
     @staticmethod
@@ -238,7 +263,7 @@ class OhDear:
                 message,
                 int(retry_after) if retry_after and retry_after.isdigit() else None,
             )
-        return OhDearException(message)
+        return OhDearException(message, status=response.status)
 
 
 class Monitors:

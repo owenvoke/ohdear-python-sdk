@@ -73,7 +73,8 @@ taken to be in UTC.
 Errors raise `UnauthorizedException` (401), `NotFoundException` (404), `ValidationException` (422, with the invalid
 fields in `errors`), `RateLimitException` (429, with `retry_after` in seconds when the API sends it), or
 `OhDearException` for anything else, including network errors, timeouts and responses that are not valid JSON. All of
-them extend `OhDearException`.
+them extend `OhDearException`, and have the response's HTTP status in `status`, which is `None` when there was no
+response.
 
 When upgrading between major versions, see [UPGRADE.md](UPGRADE.md).
 
