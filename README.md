@@ -17,38 +17,54 @@ pip install ohdear-sdk
 
 ## Usage
 
+The client is async and uses [aiohttp](https://docs.aiohttp.org).
+
 ```python
+import asyncio
+
 from ohdear import OhDear
 
-ohdear = OhDear(api_token="your-token")
 
-monitors = ohdear.monitors.all()
+async def main() -> None:
+    async with OhDear(api_token="your-token") as ohdear:
+        monitors = await ohdear.monitors.all()
+
+
+asyncio.run(main())
 ```
 
-| Available Methods                              | Description                                                                                                     |
-|:-----------------------------------------------|:----------------------------------------------------------------------------------------------------------------|
-| `ohdear.me()`                                  | Retrieve a `UserInfo` dict with details about the currently authenticated user.                                 |
-| `ohdear.authenticated()`                       | Retrieve a `bool` indicating whether the API token is valid.                                                    |
-| `ohdear.monitors.all()`                        | Retrieve a list of `Monitor` dicts, across all pages. Pass `team_id` to filter by team.                         |
-| `ohdear.monitors.show(123)`                    | Retrieve a `Monitor` dict with details about a monitor and its checks.                                          |
-| `ohdear.monitors.check_summary(123, "uptime")` | Retrieve a `CheckSummary` dict with the result and summary of one check type.                                   |
-| `ohdear.monitors.start_maintenance(123)`       | Start maintenance and retrieve the `MaintenancePeriod` dict. Takes `stop_maintenance_after_seconds` and `name`. |
-| `ohdear.monitors.stop_maintenance(123)`        | Stop the current maintenance period.                                                                            |
-| `ohdear.monitors.maintenance_periods(123)`     | Retrieve a list of `MaintenancePeriod` dicts. Takes `started_at` and `ended_at` datetimes.                      |
-| `ohdear.monitors.uptime(123, start, end)`      | Retrieve a list of `UptimeRecord` dicts between two datetimes. Takes `split` (`hour`, `day` or `month`).        |
-| `ohdear.monitors.downtime(123, start, end)`    | Retrieve a list of `DowntimePeriod` dicts between two datetimes.                                                |
-| `ohdear.checks.enable(123)`                    | Enable a check and retrieve the `Check` dict.                                                                   |
-| `ohdear.checks.disable(123)`                   | Disable a check and retrieve the `Check` dict.                                                                  |
-| `ohdear.checks.request_run(123)`               | Request a new run of a check and retrieve the `Check` dict.                                                     |
-| `ohdear.checks.snooze(123, 10)`                | Snooze a check's notifications for a number of minutes and retrieve the `Check` dict.                           |
-| `ohdear.checks.unsnooze(123)`                  | Unsnooze a check and retrieve the `Check` dict.                                                                 |
-| `ohdear.cron_checks.all(123)`                  | Retrieve a list of a monitor's `CronCheck` dicts.                                                               |
-| `ohdear.cron_checks.snooze(456, 10)`           | Snooze a cron check for a number of minutes and retrieve the `CronCheck` dict.                                  |
-| `ohdear.cron_checks.unsnooze(456)`             | Unsnooze a cron check and retrieve the `CronCheck` dict.                                                        |
-| `ohdear.broken_links.all(123)`                 | Retrieve a list of a monitor's `BrokenLink` dicts.                                                              |
-| `ohdear.mixed_content.all(123)`                | Retrieve a list of a monitor's `MixedContent` dicts.                                                            |
-| `ohdear.certificate_health.show(123)`          | Retrieve a `CertificateHealth` dict with details about a monitor's certificate and its health.                  |
-| `ohdear.domains.show(123)`                     | Retrieve a `Domain` dict with details about a monitor's domain.                                                 |
+To reuse an existing `aiohttp.ClientSession` (for example Home Assistant's shared session), pass it in. The client will
+not close a session it was given.
+
+```python
+ohdear = OhDear(api_token="your-token", session=session)
+```
+
+| Available Methods                                    | Description                                                                                                     |
+|:-----------------------------------------------------|:----------------------------------------------------------------------------------------------------------------|
+| `await ohdear.me()`                                  | Retrieve a `UserInfo` dict with details about the currently authenticated user.                                 |
+| `await ohdear.authenticated()`                       | Retrieve a `bool` indicating whether the API token is valid.                                                    |
+| `await ohdear.monitors.all()`                        | Retrieve a list of `Monitor` dicts, across all pages. Pass `team_id` to filter by team.                         |
+| `await ohdear.monitors.show(123)`                    | Retrieve a `Monitor` dict with details about a monitor and its checks.                                          |
+| `await ohdear.monitors.check_summary(123, "uptime")` | Retrieve a `CheckSummary` dict with the result and summary of one check type.                                   |
+| `await ohdear.monitors.start_maintenance(123)`       | Start maintenance and retrieve the `MaintenancePeriod` dict. Takes `stop_maintenance_after_seconds` and `name`. |
+| `await ohdear.monitors.stop_maintenance(123)`        | Stop the current maintenance period.                                                                            |
+| `await ohdear.monitors.maintenance_periods(123)`     | Retrieve a list of `MaintenancePeriod` dicts. Takes `started_at` and `ended_at` datetimes.                      |
+| `await ohdear.monitors.uptime(123, start, end)`      | Retrieve a list of `UptimeRecord` dicts between two datetimes. Takes `split` (`hour`, `day` or `month`).        |
+| `await ohdear.monitors.downtime(123, start, end)`    | Retrieve a list of `DowntimePeriod` dicts between two datetimes.                                                |
+| `await ohdear.checks.enable(123)`                    | Enable a check and retrieve the `Check` dict.                                                                   |
+| `await ohdear.checks.disable(123)`                   | Disable a check and retrieve the `Check` dict.                                                                  |
+| `await ohdear.checks.request_run(123)`               | Request a new run of a check and retrieve the `Check` dict.                                                     |
+| `await ohdear.checks.snooze(123, 10)`                | Snooze a check's notifications for a number of minutes and retrieve the `Check` dict.                           |
+| `await ohdear.checks.unsnooze(123)`                  | Unsnooze a check and retrieve the `Check` dict.                                                                 |
+| `await ohdear.cron_checks.all(123)`                  | Retrieve a list of a monitor's `CronCheck` dicts.                                                               |
+| `await ohdear.cron_checks.snooze(456, 10)`           | Snooze a cron check for a number of minutes and retrieve the `CronCheck` dict.                                  |
+| `await ohdear.cron_checks.unsnooze(456)`             | Unsnooze a cron check and retrieve the `CronCheck` dict.                                                        |
+| `await ohdear.broken_links.all(123)`                 | Retrieve a list of a monitor's `BrokenLink` dicts.                                                              |
+| `await ohdear.mixed_content.all(123)`                | Retrieve a list of a monitor's `MixedContent` dicts.                                                            |
+| `await ohdear.certificate_health.show(123)`          | Retrieve a `CertificateHealth` dict with details about a monitor's certificate and its health.                  |
+| `await ohdear.domains.show(123)`                     | Retrieve a `Domain` dict with details about a monitor's domain.                                                 |
+| `await ohdear.close()`                               | Close the session, if the client created it.                                                                    |
 
 Every method that lists items returns a plain list, fetching every page when the API paginates. Dates are the strings
 the API returns, such as `"2019-09-16 07:29:02"`. Methods that filter by date take `datetime` objects; naive ones are
@@ -56,7 +72,8 @@ taken to be in UTC.
 
 Errors raise `UnauthorizedException` (401), `NotFoundException` (404), `ValidationException` (422, with the invalid
 fields in `errors`), `RateLimitException` (429, with `retry_after` in seconds when the API sends it), or
-`OhDearException` for anything else. All of them extend `OhDearException`.
+`OhDearException` for anything else, including network errors, timeouts and responses that are not valid JSON. All of
+them extend `OhDearException`.
 
 When upgrading between major versions, see [UPGRADE.md](UPGRADE.md).
 

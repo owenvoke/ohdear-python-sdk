@@ -1,5 +1,6 @@
+import aiohttp
 import pytest
-import requests_mock
+from conftest import API_TOKEN, MockApi
 
 from ohdear import (
     OhDear,
@@ -7,112 +8,145 @@ from ohdear import (
     RateLimitException,
     ValidationException,
 )
-
-ohdear = OhDear("abcdefghijklmnopqrstuvwxyz123457890")
-
-
-def test_me():
-    with requests_mock.Mocker() as m:
-        m.get(
-            url="https://ohdear.app/api/me",
-            json={
-                "id": 1,
-                "name": "Owen Voke",
-                "email": "development@voke.dev",
-                "photo_url": "https://example.org/profile-1.jpg",
-                "teams": [{"id": 1, "name": "Dream Team"}],
-            },
-        )
-        me = ohdear.me()
-
-        assert type(me) == dict
-        assert me.get("id") == 1
-        assert me.get("name") == "Owen Voke"
-        assert me.get("email") == "development@voke.dev"
-        assert me.get("photo_url") == "https://example.org/profile-1.jpg"
-        assert me.get("teams")[0].get("id") == 1
-        assert me.get("teams")[0].get("name") == "Dream Team"
+from ohdear.ohdear import TIMEOUT
 
 
-def test_authenticated():
-    with requests_mock.Mocker() as m:
-        m.get(
-            url="https://ohdear.app/api/me",
-            json={
-                "id": 1,
-                "name": "Owen Voke",
-                "email": "development@voke.dev",
-                "photo_url": "https://example.org/profile-1.jpg",
-                "teams": [{"id": 1, "name": "Dream Team"}],
-            },
-        )
-        me = ohdear.authenticated()
+async def test_me(api: MockApi, ohdear: OhDear):
+    api.get(
+        "/me",
+        json={
+            "id": 1,
+            "name": "Owen Voke",
+            "email": "development@voke.dev",
+            "photo_url": "https://example.org/profile-1.jpg",
+            "teams": [{"id": 1, "name": "Dream Team"}],
+        },
+    )
+    me = await ohdear.me()
 
-        assert type(me) == bool
-        assert me is True
-
-
-def test_not_authenticated():
-    with requests_mock.Mocker() as m:
-        m.get(
-            url="https://ohdear.app/api/me",
-            status_code=401,
-            json={"error": "Unauthorized."},
-        )
-        me = ohdear.authenticated()
-
-        assert type(me) == bool
-        assert me is False
+    assert type(me) == dict
+    assert me.get("id") == 1
+    assert me.get("name") == "Owen Voke"
+    assert me.get("email") == "development@voke.dev"
+    assert me.get("photo_url") == "https://example.org/profile-1.jpg"
+    assert me.get("teams")[0].get("id") == 1
+    assert me.get("teams")[0].get("name") == "Dream Team"
 
 
-def test_requests_time_out():
-    with requests_mock.Mocker() as m:
-        m.get(url="https://ohdear.app/api/me", json={"id": 1})
+async def test_authenticated(api: MockApi, ohdear: OhDear):
+    api.get(
+        "/me",
+        json={
+            "id": 1,
+            "name": "Owen Voke",
+            "email": "development@voke.dev",
+            "photo_url": "https://example.org/profile-1.jpg",
+            "teams": [{"id": 1, "name": "Dream Team"}],
+        },
+    )
+    me = await ohdear.authenticated()
 
-        ohdear.me()
-        assert m.last_request.timeout == 10
-
-        OhDear("token", timeout=2.5).me()
-        assert m.last_request.timeout == 2.5
-
-
-def test_rate_limited():
-    with requests_mock.Mocker() as m:
-        m.get(
-            url="https://ohdear.app/api/me",
-            status_code=429,
-            headers={"Retry-After": "30"},
-            json={"message": "Too Many Attempts."},
-        )
-        with pytest.raises(RateLimitException, match="Too Many Attempts") as err:
-            ohdear.me()
-
-        assert err.value.retry_after == 30
+    assert type(me) == bool
+    assert me is True
 
 
-def test_error_without_a_json_body():
-    with requests_mock.Mocker() as m:
-        m.get(
-            url="https://ohdear.app/api/me",
-            status_code=502,
-            reason="Bad Gateway",
-            text="<html>Bad Gateway</html>",
-        )
-        with pytest.raises(OhDearException, match="Bad Gateway"):
-            ohdear.me()
+async def test_not_authenticated(api: MockApi, ohdear: OhDear):
+    api.get(
+        "/me",
+        status=401,
+        json={"error": "Unauthorized."},
+    )
+    me = await ohdear.authenticated()
+
+    assert type(me) == bool
+    assert me is False
 
 
-def test_validation_error():
-    with requests_mock.Mocker() as m:
-        m.post(
-            url="https://ohdear.app/api/checks/1/snooze",
-            status_code=422,
-            json={
-                "message": "The minutes field is required.",
-                "errors": {"minutes": ["The minutes field is required."]},
-            },
-        )
-        with pytest.raises(ValidationException, match="minutes field") as err:
-            ohdear.post("/checks/1/snooze")
+async def test_sends_the_api_token(api: MockApi, ohdear: OhDear):
+    api.get("/me", json={"id": 1})
+    await ohdear.me()
 
-        assert err.value.errors == {"minutes": ["The minutes field is required."]}
+    assert api.last_request.headers["Authorization"] == f"Bearer {API_TOKEN}"
+    assert api.last_request.headers["Accept"] == "application/json"
+
+
+async def test_requests_time_out(api: MockApi):
+    assert OhDear("token").timeout == TIMEOUT == 10
+
+    api.get("/me", json={"id": 1}, delay=1)
+    async with OhDear("token", base_uri=api.base_uri, timeout=0.1) as ohdear:
+        with pytest.raises(OhDearException):
+            await ohdear.me()
+
+
+async def test_connection_error_raises():
+    # Nothing listens on port 1, so the connection is refused
+    async with OhDear("token", base_uri="http://127.0.0.1:1") as ohdear:
+        with pytest.raises(OhDearException):
+            await ohdear.me()
+
+
+async def test_invalid_json_body_raises(api: MockApi, ohdear: OhDear):
+    api.get("/me", text="<html></html>")
+    with pytest.raises(OhDearException, match="Invalid JSON response"):
+        await ohdear.me()
+
+
+async def test_injected_session_is_used_and_not_closed(api: MockApi):
+    api.get("/me", json={"id": 1})
+    async with aiohttp.ClientSession() as session:
+        async with OhDear("token", base_uri=api.base_uri, session=session) as ohdear:
+            await ohdear.me()
+            assert ohdear._session is session
+
+        assert not session.closed
+
+
+async def test_own_session_is_closed(api: MockApi):
+    api.get("/me", json={"id": 1})
+    ohdear = OhDear("token", base_uri=api.base_uri)
+    await ohdear.me()
+    session = ohdear._session
+    assert session is not None
+
+    await ohdear.close()
+    assert session.closed
+
+
+async def test_rate_limited(api: MockApi, ohdear: OhDear):
+    api.get(
+        "/me",
+        status=429,
+        headers={"Retry-After": "30"},
+        json={"message": "Too Many Attempts."},
+    )
+    with pytest.raises(RateLimitException, match="Too Many Attempts") as err:
+        await ohdear.me()
+
+    assert err.value.retry_after == 30
+
+
+async def test_error_without_a_json_body(api: MockApi, ohdear: OhDear):
+    api.get(
+        "/me",
+        status=502,
+        reason="Bad Gateway",
+        text="<html>Bad Gateway</html>",
+    )
+    with pytest.raises(OhDearException, match="Bad Gateway"):
+        await ohdear.me()
+
+
+async def test_validation_error(api: MockApi, ohdear: OhDear):
+    api.post(
+        "/checks/1/snooze",
+        status=422,
+        json={
+            "message": "The minutes field is required.",
+            "errors": {"minutes": ["The minutes field is required."]},
+        },
+    )
+    with pytest.raises(ValidationException, match="minutes field") as err:
+        await ohdear.post("/checks/1/snooze")
+
+    assert err.value.errors == {"minutes": ["The minutes field is required."]}
