@@ -1,3 +1,5 @@
+import pickle
+
 import aiohttp
 import pytest
 from conftest import API_TOKEN, MockApi
@@ -85,14 +87,18 @@ async def test_requests_time_out(api: MockApi):
 async def test_connection_error_raises():
     # Nothing listens on port 1, so the connection is refused
     async with OhDear("token", base_uri="http://127.0.0.1:1") as ohdear:
-        with pytest.raises(OhDearException):
+        with pytest.raises(OhDearException) as err:
             await ohdear.me()
+
+    assert err.value.status is None
 
 
 async def test_invalid_json_body_raises(api: MockApi, ohdear: OhDear):
     api.get("/me", text="<html></html>")
-    with pytest.raises(OhDearException, match="Invalid JSON response"):
+    with pytest.raises(OhDearException, match="Invalid JSON response") as err:
         await ohdear.me()
+
+    assert err.value.status == 200
 
 
 async def test_injected_session_is_used_and_not_closed(api: MockApi):
@@ -127,6 +133,7 @@ async def test_rate_limited(api: MockApi, ohdear: OhDear):
         await ohdear.me()
 
     assert err.value.retry_after == 30
+    assert err.value.status == 429
 
 
 async def test_error_without_a_json_body(api: MockApi, ohdear: OhDear):
@@ -136,8 +143,10 @@ async def test_error_without_a_json_body(api: MockApi, ohdear: OhDear):
         reason="Bad Gateway",
         text="<html>Bad Gateway</html>",
     )
-    with pytest.raises(OhDearException, match="Bad Gateway"):
+    with pytest.raises(OhDearException, match="Bad Gateway") as err:
         await ohdear.me()
+
+    assert err.value.status == 502
 
 
 async def test_validation_error(api: MockApi, ohdear: OhDear):
@@ -153,6 +162,7 @@ async def test_validation_error(api: MockApi, ohdear: OhDear):
         await ohdear.post("/checks/1/snooze")
 
     assert err.value.errors == {"minutes": ["The minutes field is required."]}
+    assert err.value.status == 422
 
 
 def test_options_are_keyword_only():
@@ -163,3 +173,11 @@ def test_options_are_keyword_only():
 def test_errors_are_not_runtime_errors():
     assert issubclass(OhDearException, Exception)
     assert not issubclass(OhDearException, RuntimeError)
+
+
+def test_exceptions_keep_their_status_when_pickled():
+    error = pickle.loads(pickle.dumps(RateLimitException("Slow down", 30)))
+
+    assert str(error) == "Slow down"
+    assert error.status == 429
+    assert error.retry_after == 30

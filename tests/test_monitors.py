@@ -92,8 +92,10 @@ async def test_monitors_show_for_a_non_existent_monitor(api: MockApi, ohdear: Oh
         status=404,
         json={"message": "No query results for model [Monitor]."},
     )
-    with pytest.raises(NotFoundException, match="No query results"):
+    with pytest.raises(NotFoundException, match="No query results") as err:
         await ohdear.monitors.show(1)
+
+    assert err.value.status == 404
 
 
 async def test_check_summary(api: MockApi, ohdear: OhDear):
