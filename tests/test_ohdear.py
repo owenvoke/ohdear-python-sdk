@@ -9,6 +9,7 @@ from ohdear import (
     RateLimitException,
     ValidationException,
 )
+from ohdear.ohdear import USER_AGENT
 
 
 async def test_me(api: MockApi, ohdear: OhDear):
@@ -68,6 +69,8 @@ async def test_sends_the_api_token(api: MockApi, ohdear: OhDear):
 
     assert api.last_request.headers["Authorization"] == f"Bearer {API_TOKEN}"
     assert api.last_request.headers["Accept"] == "application/json"
+    assert api.last_request.headers["User-Agent"] == USER_AGENT
+    assert USER_AGENT.startswith("ohdear-python-sdk/")
 
 
 async def test_requests_time_out(api: MockApi):

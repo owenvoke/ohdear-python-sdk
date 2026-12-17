@@ -1,5 +1,6 @@
 import json
 from datetime import UTC, datetime
+from importlib.metadata import PackageNotFoundError, version
 from types import TracebackType
 from typing import Any, Literal, Self, cast
 
@@ -23,6 +24,13 @@ from ohdear.types import (
 # Seconds to wait for a connection, and between bytes of the response
 TIMEOUT = 10
 API_BASE_URI = "https://ohdear.app/api"
+
+try:
+    __version__ = version("ohdear-sdk")
+except PackageNotFoundError:  # Running from a source tree that isn't installed
+    __version__ = "unknown"
+
+USER_AGENT = f"ohdear-python-sdk/{__version__}"
 
 
 class OhDearException(Exception):
@@ -91,6 +99,7 @@ class OhDear:
         self.headers: dict = {
             "Authorization": f"Bearer {self.api_token}",
             "Accept": "application/json",
+            "User-Agent": USER_AGENT,
         }
         self._session: aiohttp.ClientSession | None = session
         self._close_session: bool = False
