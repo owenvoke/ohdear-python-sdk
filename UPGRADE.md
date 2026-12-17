@@ -14,6 +14,9 @@ The client is now async and uses `aiohttp` instead of `requests`.
 - Network errors and timeouts are now raised as `OhDearException` instead of `requests` exceptions, and so is a
   successful response that isn't valid JSON
 - Synchronous code can call the client with `asyncio.run(...)`
+- Optional arguments are now keyword-only: `OhDear(api_token, base_uri=..., timeout=..., session=...)`,
+  `monitors.all(team_id=...)`, `monitors.start_maintenance(123, stop_maintenance_after_seconds=..., name=...)`,
+  `monitors.maintenance_periods(123, started_at=..., ended_at=...)` and `monitors.uptime(123, start, end, split=...)`
 
 ## From 0.x to 2.0
 

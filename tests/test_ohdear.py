@@ -150,3 +150,8 @@ async def test_validation_error(api: MockApi, ohdear: OhDear):
         await ohdear.post("/checks/1/snooze")
 
     assert err.value.errors == {"minutes": ["The minutes field is required."]}
+
+
+def test_options_are_keyword_only():
+    with pytest.raises(TypeError):
+        OhDear("token", "https://example.com/api")  # type: ignore[misc]
