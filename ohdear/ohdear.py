@@ -80,6 +80,7 @@ class OhDear:
     def __init__(
         self,
         api_token: str,
+        *,
         base_uri: str = API_BASE_URI,
         timeout: float = TIMEOUT,
         session: aiohttp.ClientSession | None = None,
@@ -235,7 +236,7 @@ class Monitors:
     def __init__(self, client: OhDear):
         self.client = client
 
-    async def all(self, team_id: int | None = None) -> list[Monitor]:
+    async def all(self, *, team_id: int | None = None) -> list[Monitor]:
         params = {"filter[team_id]": team_id} if team_id is not None else None
         return cast(list[Monitor], await self.client.get_all("/monitors", params))
 
@@ -251,6 +252,7 @@ class Monitors:
     async def start_maintenance(
         self,
         monitor_id: int,
+        *,
         stop_maintenance_after_seconds: int | None = None,
         name: str | None = None,
     ) -> MaintenancePeriod:
@@ -270,6 +272,7 @@ class Monitors:
     async def maintenance_periods(
         self,
         monitor_id: int,
+        *,
         started_at: datetime | None = None,
         ended_at: datetime | None = None,
     ) -> list[MaintenancePeriod]:
@@ -286,6 +289,7 @@ class Monitors:
         monitor_id: int,
         started_at: datetime,
         ended_at: datetime,
+        *,
         split: Literal["hour", "day", "month"] = "hour",
     ) -> list[UptimeRecord]:
         return cast(
