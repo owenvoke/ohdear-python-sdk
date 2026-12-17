@@ -1,5 +1,20 @@
 # Upgrade Guide
 
+## From 2.x to 3.0
+
+The client is now async and uses `aiohttp` instead of `requests`.
+
+- Every request method is now a coroutine, so `ohdear.monitors.all()` becomes `await ohdear.monitors.all()`, and the
+  same for every other method, including `me()`, `authenticated()`, `get()`, `post()`, `put()`, `delete()` and
+  `get_all()`
+- Use the client as an async context manager (`async with OhDear(api_token) as ohdear:`), or call `await ohdear.close()`
+  when you're done, so the session it creates is closed
+- You can pass your own `aiohttp.ClientSession` with `OhDear(api_token, session=session)`. The client never closes a
+  session it was given
+- Network errors and timeouts are now raised as `OhDearException` instead of `requests` exceptions, and so is a
+  successful response that isn't valid JSON
+- Synchronous code can call the client with `asyncio.run(...)`
+
 ## From 0.x to 2.0
 
 Version 1.0.0 was yanked, so this covers upgrading from 0.x.

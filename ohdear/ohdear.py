@@ -1,7 +1,9 @@
+import json
 from datetime import UTC, datetime
-from typing import Any, Literal, cast
+from types import TracebackType
+from typing import Any, Literal, Self, cast
 
-import requests
+import aiohttp
 
 from ohdear.types import (
     BrokenLink,
@@ -76,7 +78,11 @@ def _date_filters(
 
 class OhDear:
     def __init__(
-        self, api_token: str, base_uri: str = API_BASE_URI, timeout: float = TIMEOUT
+        self,
+        api_token: str,
+        base_uri: str = API_BASE_URI,
+        timeout: float = TIMEOUT,
+        session: aiohttp.ClientSession | None = None,
     ) -> None:
         self.api_token: str = api_token
         self.base_uri: str = base_uri
@@ -85,6 +91,8 @@ class OhDear:
             "Authorization": f"Bearer {self.api_token}",
             "Accept": "application/json",
         }
+        self._session: aiohttp.ClientSession | None = session
+        self._close_session: bool = False
 
         self.broken_links: BrokenLinks = BrokenLinks(self)
         self.certificate_health: CertificateHealthChecks = CertificateHealthChecks(self)
@@ -94,34 +102,52 @@ class OhDear:
         self.mixed_content: MixedContents = MixedContents(self)
         self.monitors: Monitors = Monitors(self)
 
-    def authenticated(self) -> bool:
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        await self.close()
+
+    async def close(self) -> None:
+        """Close the session, if this client created it."""
+        if self._session is not None and self._close_session:
+            await self._session.close()
+            self._session = None
+            self._close_session = False
+
+    async def authenticated(self) -> bool:
         try:
-            return self.me().get("id") is not None
+            return (await self.me()).get("id") is not None
         except UnauthorizedException:
             return False
 
-    def me(self) -> UserInfo:
-        return cast(UserInfo, self.get("/me"))
+    async def me(self) -> UserInfo:
+        return cast(UserInfo, await self.get("/me"))
 
-    def get(self, url: str, params: dict | None = None) -> Any:
-        return self.__request("GET", url, params)
+    async def get(self, url: str, params: dict | None = None) -> Any:
+        return await self.__request("GET", url, params)
 
-    def post(self, url: str, data: dict | None = None) -> Any:
-        return self.__request("POST", url, data)
+    async def post(self, url: str, data: dict | None = None) -> Any:
+        return await self.__request("POST", url, data)
 
-    def put(self, url: str, data: dict | None = None) -> Any:
-        return self.__request("PUT", url, data)
+    async def put(self, url: str, data: dict | None = None) -> Any:
+        return await self.__request("PUT", url, data)
 
-    def delete(self, url: str) -> Any:
-        return self.__request("DELETE", url)
+    async def delete(self, url: str) -> Any:
+        return await self.__request("DELETE", url)
 
-    def get_all(self, url: str, params: dict | None = None) -> list:
+    async def get_all(self, url: str, params: dict | None = None) -> list:
         """Fetch every page of a paginated endpoint and return their `data` items."""
         params = dict(params or {})
         items: list = []
         page = 1
         while True:
-            response = self.get(url, {**params, "page": page})
+            response = await self.get(url, {**params, "page": page})
             items.extend(response.get("data", []))
             meta = response.get("meta") or {}
             last_page = meta.get("last_page")
@@ -129,31 +155,56 @@ class OhDear:
                 return items
             page += 1
 
-    def __request(self, method: str, url: str, data: dict | None = None) -> Any:
+    def __get_session(self) -> aiohttp.ClientSession:
+        if self._session is None:
+            self._session = aiohttp.ClientSession()
+            self._close_session = True
+        return self._session
+
+    async def __request(self, method: str, url: str, data: dict | None = None) -> Any:
         if method not in ("GET", "POST", "PUT", "DELETE"):
             raise RuntimeError("Invalid request method provided")
 
-        response = requests.request(
-            method,
-            self.base_uri + url,
-            params=data if method == "GET" else None,
-            json=(data or {}) if method in ("POST", "PUT") else None,
-            headers=self.headers,
-            timeout=self.timeout,
+        timeout = aiohttp.ClientTimeout(
+            sock_connect=self.timeout, sock_read=self.timeout
         )
 
-        if response.status_code >= 400:
-            raise self.__error(response)
+        try:
+            async with self.__get_session().request(
+                method,
+                self.base_uri + url,
+                # aiohttp only takes str, int and float query values
+                params=(
+                    {key: str(value) for key, value in data.items()}
+                    if method == "GET" and data
+                    else None
+                ),
+                json=(data or {}) if method in ("POST", "PUT") else None,
+                headers=self.headers,
+                timeout=timeout,
+            ) as response:
+                body = await response.read()
+        except (aiohttp.ClientError, TimeoutError) as error:
+            raise OhDearException(str(error) or "Unknown error") from error
+
+        if response.status >= 400:
+            raise self.__error(response, body)
 
         # Some endpoints, such as stop-maintenance, reply with no content.
-        if response.status_code == 204 or not response.content:
+        if response.status == 204 or not body:
             return None
-        return response.json()
+        try:
+            return json.loads(body)
+        except ValueError as error:
+            # A non-JSON body, such as an HTML page from a proxy
+            raise OhDearException(
+                f"Invalid JSON response (HTTP {response.status})"
+            ) from error
 
     @staticmethod
-    def __error(response: requests.Response) -> OhDearException:
+    def __error(response: aiohttp.ClientResponse, content: bytes) -> OhDearException:
         try:
-            body = response.json()
+            body = json.loads(content)
         except ValueError:
             body = None
         if not isinstance(body, dict):
@@ -165,13 +216,13 @@ class OhDear:
             or "Unknown error"
         )
 
-        if response.status_code == 401:
+        if response.status == 401:
             return UnauthorizedException(message)
-        if response.status_code == 404:
+        if response.status == 404:
             return NotFoundException(message)
-        if response.status_code == 422:
+        if response.status == 422:
             return ValidationException(message, body.get("errors"))
-        if response.status_code == 429:
+        if response.status == 429:
             retry_after = response.headers.get("Retry-After")
             return RateLimitException(
                 message,
@@ -184,20 +235,20 @@ class Monitors:
     def __init__(self, client: OhDear):
         self.client = client
 
-    def all(self, team_id: int | None = None) -> list[Monitor]:
+    async def all(self, team_id: int | None = None) -> list[Monitor]:
         params = {"filter[team_id]": team_id} if team_id is not None else None
-        return cast(list[Monitor], self.client.get_all("/monitors", params))
+        return cast(list[Monitor], await self.client.get_all("/monitors", params))
 
-    def show(self, monitor_id: int) -> Monitor:
-        return cast(Monitor, self.client.get(f"/monitors/{monitor_id}"))
+    async def show(self, monitor_id: int) -> Monitor:
+        return cast(Monitor, await self.client.get(f"/monitors/{monitor_id}"))
 
-    def check_summary(self, monitor_id: int, check_type: str) -> CheckSummary:
+    async def check_summary(self, monitor_id: int, check_type: str) -> CheckSummary:
         return cast(
             CheckSummary,
-            self.client.get(f"/monitors/{monitor_id}/check-summary/{check_type}"),
+            await self.client.get(f"/monitors/{monitor_id}/check-summary/{check_type}"),
         )
 
-    def start_maintenance(
+    async def start_maintenance(
         self,
         monitor_id: int,
         stop_maintenance_after_seconds: int | None = None,
@@ -210,13 +261,13 @@ class Monitors:
             data["name"] = name
         return cast(
             MaintenancePeriod,
-            self.client.post(f"/monitors/{monitor_id}/start-maintenance", data),
+            await self.client.post(f"/monitors/{monitor_id}/start-maintenance", data),
         )
 
-    def stop_maintenance(self, monitor_id: int) -> None:
-        self.client.post(f"/monitors/{monitor_id}/stop-maintenance")
+    async def stop_maintenance(self, monitor_id: int) -> None:
+        await self.client.post(f"/monitors/{monitor_id}/stop-maintenance")
 
-    def maintenance_periods(
+    async def maintenance_periods(
         self,
         monitor_id: int,
         started_at: datetime | None = None,
@@ -224,13 +275,13 @@ class Monitors:
     ) -> list[MaintenancePeriod]:
         return cast(
             list[MaintenancePeriod],
-            self.client.get_all(
+            await self.client.get_all(
                 f"/monitors/{monitor_id}/maintenance-periods",
                 _date_filters(started_at, ended_at),
             ),
         )
 
-    def uptime(
+    async def uptime(
         self,
         monitor_id: int,
         started_at: datetime,
@@ -239,16 +290,16 @@ class Monitors:
     ) -> list[UptimeRecord]:
         return cast(
             list[UptimeRecord],
-            self.client.get(
+            await self.client.get(
                 f"/monitors/{monitor_id}/uptime",
                 {**_date_filters(started_at, ended_at), "split": split},
             ),
         )
 
-    def downtime(
+    async def downtime(
         self, monitor_id: int, started_at: datetime, ended_at: datetime
     ) -> list[DowntimePeriod]:
-        response = self.client.get(
+        response = await self.client.get(
             f"/monitors/{monitor_id}/downtime", _date_filters(started_at, ended_at)
         )
         return cast(list[DowntimePeriod], response["data"])
@@ -258,44 +309,46 @@ class Checks:
     def __init__(self, client: OhDear):
         self.client = client
 
-    def enable(self, check_id: int) -> Check:
-        return cast(Check, self.client.post(f"/checks/{check_id}/enable"))
+    async def enable(self, check_id: int) -> Check:
+        return cast(Check, await self.client.post(f"/checks/{check_id}/enable"))
 
-    def disable(self, check_id: int) -> Check:
-        return cast(Check, self.client.post(f"/checks/{check_id}/disable"))
+    async def disable(self, check_id: int) -> Check:
+        return cast(Check, await self.client.post(f"/checks/{check_id}/disable"))
 
-    def request_run(self, check_id: int) -> Check:
-        return cast(Check, self.client.post(f"/checks/{check_id}/request-run"))
+    async def request_run(self, check_id: int) -> Check:
+        return cast(Check, await self.client.post(f"/checks/{check_id}/request-run"))
 
-    def snooze(self, check_id: int, minutes: int) -> Check:
+    async def snooze(self, check_id: int, minutes: int) -> Check:
         return cast(
-            Check, self.client.post(f"/checks/{check_id}/snooze", {"minutes": minutes})
+            Check,
+            await self.client.post(f"/checks/{check_id}/snooze", {"minutes": minutes}),
         )
 
-    def unsnooze(self, check_id: int) -> Check:
-        return cast(Check, self.client.post(f"/checks/{check_id}/unsnooze"))
+    async def unsnooze(self, check_id: int) -> Check:
+        return cast(Check, await self.client.post(f"/checks/{check_id}/unsnooze"))
 
 
 class CronChecks:
     def __init__(self, client: OhDear):
         self.client = client
 
-    def all(self, monitor_id: int) -> list[CronCheck]:
+    async def all(self, monitor_id: int) -> list[CronCheck]:
         return cast(
-            list[CronCheck], self.client.get_all(f"/monitors/{monitor_id}/cron-checks")
+            list[CronCheck],
+            await self.client.get_all(f"/monitors/{monitor_id}/cron-checks"),
         )
 
-    def snooze(self, cron_check_id: int, minutes: int) -> CronCheck:
+    async def snooze(self, cron_check_id: int, minutes: int) -> CronCheck:
         return cast(
             CronCheck,
-            self.client.post(
+            await self.client.post(
                 f"/cron-checks/{cron_check_id}/snooze", {"minutes": minutes}
             ),
         )
 
-    def unsnooze(self, cron_check_id: int) -> CronCheck:
+    async def unsnooze(self, cron_check_id: int) -> CronCheck:
         return cast(
-            CronCheck, self.client.post(f"/cron-checks/{cron_check_id}/unsnooze")
+            CronCheck, await self.client.post(f"/cron-checks/{cron_check_id}/unsnooze")
         )
 
 
@@ -303,9 +356,9 @@ class BrokenLinks:
     def __init__(self, client: OhDear):
         self.client = client
 
-    def all(self, monitor_id: int) -> list[BrokenLink]:
+    async def all(self, monitor_id: int) -> list[BrokenLink]:
         return cast(
-            list[BrokenLink], self.client.get_all(f"/broken-links/{monitor_id}")
+            list[BrokenLink], await self.client.get_all(f"/broken-links/{monitor_id}")
         )
 
 
@@ -313,8 +366,8 @@ class MixedContents:
     def __init__(self, client: OhDear):
         self.client = client
 
-    def all(self, monitor_id: int) -> list[MixedContent]:
-        response = self.client.get(f"/mixed-content/{monitor_id}")
+    async def all(self, monitor_id: int) -> list[MixedContent]:
+        response = await self.client.get(f"/mixed-content/{monitor_id}")
         return cast(list[MixedContent], response["data"])
 
 
@@ -322,9 +375,10 @@ class CertificateHealthChecks:
     def __init__(self, client: OhDear):
         self.client = client
 
-    def show(self, monitor_id: int) -> CertificateHealth:
+    async def show(self, monitor_id: int) -> CertificateHealth:
         return cast(
-            CertificateHealth, self.client.get(f"/certificate-health/{monitor_id}")
+            CertificateHealth,
+            await self.client.get(f"/certificate-health/{monitor_id}"),
         )
 
 
@@ -332,5 +386,5 @@ class Domains:
     def __init__(self, client: OhDear):
         self.client = client
 
-    def show(self, monitor_id: int) -> Domain:
-        return cast(Domain, self.client.get(f"/monitors/{monitor_id}/domain"))
+    async def show(self, monitor_id: int) -> Domain:
+        return cast(Domain, await self.client.get(f"/monitors/{monitor_id}/domain"))

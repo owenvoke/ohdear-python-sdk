@@ -19,7 +19,7 @@ classifiers = [
 ]
 requires-python = ">=3.11.0"
 dependencies = [
-    "requests>=2.28.1"
+    "aiohttp>=3.9.0"
 ]
 
 [project.urls]
@@ -43,10 +43,13 @@ packages = ["ohdear"]
 dependencies = [
     "mypy",
     "pytest==9.2.0",
-    "requests-mock==1.12.1",
+    "pytest-asyncio==1.5.0",
     "ruff==0.17.1",
-    "types-requests",
 ]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 
 [tool.hatch.envs.default.scripts]
 test = [
