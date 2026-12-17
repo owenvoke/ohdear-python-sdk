@@ -3,12 +3,12 @@ import pytest
 from conftest import API_TOKEN, MockApi
 
 from ohdear import (
+    TIMEOUT,
     OhDear,
     OhDearException,
     RateLimitException,
     ValidationException,
 )
-from ohdear.ohdear import TIMEOUT
 
 
 async def test_me(api: MockApi, ohdear: OhDear):

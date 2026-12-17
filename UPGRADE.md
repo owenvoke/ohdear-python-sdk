@@ -17,6 +17,7 @@ The client is now async and uses `aiohttp` instead of `requests`.
 - Optional arguments are now keyword-only: `OhDear(api_token, base_uri=..., timeout=..., session=...)`,
   `monitors.all(team_id=...)`, `monitors.start_maintenance(123, stop_maintenance_after_seconds=..., name=...)`,
   `monitors.maintenance_periods(123, started_at=..., ended_at=...)` and `monitors.uptime(123, start, end, split=...)`
+- `TIMEOUT` and `API_BASE_URI` can now be imported from `ohdear` directly
 
 ## From 0.x to 2.0
 
